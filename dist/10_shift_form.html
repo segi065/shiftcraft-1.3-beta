@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <!--bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!--flatpickr -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/plugins/weekSelect/weekSelect.js"></script>
+    <style>
+        .week-hover {
+            background: #d0ebff;
+            border-radius: 0;
+        }
+        .form-select-disabled {
+            opacity: 0.5;
+            pointer-events: none;            
+        }
+        .error-message {
+            color: red;
+        }
+    </style>
+</head>
+
+    <body>
+
+        <div class="d-flex justify-content-center m-3">
+            <div class="card border border-secondary shadow" style="width: fit-content;">
+                <div class="card-header bg-primary text-white">
+                    <div class="text-bold fs-5">シフト調整 入力フォーム</div>
+                </div>
+
+                <div class="card-body">
+                    <div class="text-bold mb-3 fs-6">
+                        <div class="d-flex align-items-center gap-2">
+                            <label for="namelist" class="text-nowrap">名前</label>
+                            <select class="form-select form-select-sm border border-dark fs-6" id="namelist">
+                                <option value="" disabled selected>スタッフを選択</option>
+                            </select>
+                        </div>
+                    </div>
+
+                        <div class="d-flex align-items-center gap-2 mt-2">
+                            <label for="start_date" class="text-nowrap">日付</label>
+                            <input id="week" class="form-control border border-dark w-auto fs-6" placeholder="週を選択">
+                            <button class="btn btn-sm btn-primary" id="search">🔍</button>
+                        </div>
+
+                        <div class="error-message" id="error-message"></div>
+
+                    <div id="year" class="mt-3 fs-5"></div>
+                    <div id="dates" class="m-2"></div>
+                    <div id="range"></div>
+                    
+                    <div id="buttons" class="d-none">
+                        <button class="btn btn-primary mb-3 me-3 ms-auto" id="save">保存</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <template id="date-template">
+            <div class="date_block mb-3">
+                <div class="date fs-6 border-bottom border-dark"></div>
+                <div class="times border-bottom border-dark"></div>
+
+                <button class="btn btn-sm btn-primary mt-1 ms-2 add_time">＋追加</button>
+            </div>
+
+        </template>
+
+        <template id="time-template">
+            <div class="d-flex align-items-center justify-content-center gap-1 mt-1 mb-1 ms-2 time_block">            
+                <select class="form-select border border-dark w-auto start">
+
+                    <option value="" selected disabled hidden></option>
+                    <? for (let h=9; h<24; h++) { 
+                        for (let m of [0, 30]) {
+                            const time = h.toString().padStart(2, "0") + ":" + m.toString().padStart(2, "0"); ?>
+                            <option value="<?= time ?>"><?= time ?></option>
+                    <? }} ?>
+                    <? for (let h=0; h<9; h++) { 
+                        for (let m of [0, 30]) {
+                            const time = h.toString().padStart(2, "0") + ":" + m.toString().padStart(2, "0"); ?>
+                            <option value="<?= time ?>"><?= time ?></option>
+                    <? }} ?>
+
+                </select>
+                <span class="fs-5">~</span>
+                <select class="form-select border border-dark w-auto end">
+                    
+                    <option value="" selected disabled hidden></option>
+                    <? for (let h=9; h<24; h++) { 
+                        for (let m of [0, 30]) {
+                        const time = h.toString().padStart(2, "0") + ":" + m.toString().padStart(2, "0"); ?>
+                        <option value="<?= time ?>"><?= time ?></option>
+                    <? }} ?>
+                    <? for (let h=0; h<9; h++) { 
+                        for (let m of [0, 30]) {
+                            const time = h.toString().padStart(2, "0") + ":" + m.toString().padStart(2, "0"); ?>
+                            <option value="<?= time ?>"><?= time ?></option>
+                    <? }} ?>
+
+                </select>
+
+                <button class="btn btn-sm btn-danger remove_time">削除</button>
+            </div>
+        </template>
+
+        <template id="range-template">
+            <div class="d-flex align-items-center justify-content-center gap-2 mb-3">
+                <div>
+                    <label>最低勤務時間</label>
+                    <input class="form-control border border-dark min" type="text" style="width: 8em;">
+               
+                </div>
+                <div>
+                    <label>最大勤務時間</label>
+                    <input class="form-control border border-dark max" type="text" style="width: 8em;">
+
+                </div>
+            </div>
+
+        </template>
+
+        <?!= include("01_modal.html", null) ?>
+
+
+
+
+
+
+
+
+        <script>
+//名前リストの読み込み            
+            const names = JSON.parse("<?= JSON.stringify(namelist) ?>");
+
+            names.forEach(name => {
+                document.getElementById("namelist").appendChild(new Option(name, name));
+            });
+
+//週の選択input
+            flatpickr("#week", {
+                disableMobile: true,
+                plugins: [new weekSelect({})],
+                locale: {
+                    firstDayOfWeek: 0 // 日曜始まり
+                },
+                onChange: function(selectedDates, dateStr, instance) {
+                    if(selectedDates.length > 0) {
+                        const date = selectedDates[0];
+                        const startdate = new Date(date);
+                        startdate.setDate(startdate.getDate() - startdate.getDay());
+                        const enddate = new Date(startdate);
+                        enddate.setDate(enddate.getDate() + 6);
+
+                        const year = startdate.getFullYear();
+                        const start = startdate.toLocaleDateString('ja-JP', { month: '2-digit', day: '2-digit' });
+                        const end = enddate.toLocaleDateString('ja-JP', { month: '2-digit', day: '2-digit' });
+                        instance.input.value = year+"年  "+start+" ~ "+end;
+                    }
+                },
+                onDayCreate: function(dObj, dStr, fp, dayElem) {
+                    dayElem.addEventListener("pointerenter", () => {
+                        const date = dayElem.dateObj;
+
+                        const start = new Date(date);
+                        start.setDate(date.getDate() - date.getDay());
+
+                        const end = new Date(start);
+                        end.setDate(start.getDate() + 6);
+
+                        document.querySelectorAll(".flatpickr-day").forEach(el => {
+                            const d = el.dateObj;
+                            if (d >= start && d <= end) {
+                            el.classList.add("week-hover");
+                            }
+                        });
+                    });
+
+                    dayElem.addEventListener("pointerleave", () => {
+                        document.querySelectorAll(".flatpickr-day").forEach(el => {
+                            el.classList.remove("week-hover");
+                        });
+                    });
+                }
+            });
+
+        
+//データ検索
+            function staffdata_load() {
+                const name = document.getElementById("namelist").value;                
+                const date_string = document.getElementById("week").value;
+
+                const error_message = document.getElementById("error-message");
+                error_message.innerText = "";
+                
+                console.log(name, date_string);
+                if(!name && !date_string){
+                    document.getElementById("namelist").style.backgroundColor = "#ffe6e6";
+                    document.getElementById("week").style.backgroundColor = "#ffe6e6";
+                    error_message.innerText = "スタッフと日付を選択してください";
+                    return;
+                }else if(!name) {
+                    document.getElementById("namelist").style.backgroundColor = "#ffe6e6";
+                    error_message.innerText = "スタッフを選択してください";
+                    return;
+                }else if(!date_string){
+                    document.getElementById("start_date").style.backgroundColor = "#ffe6e6";
+                    error_message.innerText = "日付を選択してください";
+                    return;
+                };
+
+                const date_match = date_string.match(/(\d{4})年\s*(\d{2})\/(\d{2})\s*~\s*(\d{2})\/(\d{2})/);
+                if(!date_match) {
+                    error_message.innerText = "日付の形式が正しくありません";
+                    return;
+                };
+                
+                document.getElementById("dates").innerHTML = `
+                    <div class="text-center mt-3">
+                        <div class="spinner-border text-primary"></div>
+                        <div class="mt-2">データを読み込み中...</div>
+                    </div>`;
+                document.getElementById("buttons").classList.remove("d-flex");
+                document.getElementById("buttons").classList.add("d-none");
+
+                document.getElementById("year").innerHTML = "";
+                document.getElementById("range").innerHTML = "";
+
+                const start_date = new Date(date_match[1], date_match[2] - 1, date_match[3]);
+                const end_date = new Date(date_match[1], date_match[4] - 1, date_match[5]);
+
+                const dates = [];
+                for(let d = start_date; d <= end_date; d.setDate(d.getDate() + 1)) {
+                    dates.push(d.toLocaleDateString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit' }));
+                };
+
+//データ読み込み
+                google.script.run
+                    .withSuccessHandler(data => {
+
+                        document.getElementById("year").innerText = new Date(dates[0]).getFullYear() + "年";
+                        document.getElementById("dates").innerHTML = "";
+
+                        //document.getElementById("year").innerText = new Date(dates[0]).getFullYear() + "年";
+                        dates.forEach(date => {
+                            const date_template = document.getElementById("date-template");
+                            const date_clone = date_template.content.cloneNode(true);
+
+                                date_clone.querySelector(".date").innerText = new Date(date).toLocaleDateString('ja-JP', { month: '2-digit', day: '2-digit' });
+                                const times = date_clone.querySelector(".times");
+                                data.forEach(data_row => {
+                                    if(data_row[1].trim() !== date.trim()) {
+                                        return;
+                                    };
+
+                                    const time_template = document.getElementById("time-template");
+                                    const time_clone = time_template.content.cloneNode(true);
+
+                                    time_clone.querySelector(".time_block .start").value = data_row[2];
+                                    time_clone.querySelector(".time_block .end").value = data_row[3];
+                                    times.appendChild(time_clone);
+                                });
+                            
+                            document.getElementById("dates").appendChild(date_clone);
+                            document.getElementById("buttons").classList.remove("d-none");
+                            document.getElementById("buttons").classList.add("d-flex");
+                        });
+
+                    }).get_shiftform_data(name);
+                    
+            //rangedata
+                    /*const range_template = document.getElementById("range-template");
+                        const range_clone = range_template.content.cloneNode(true);
+
+                        const rangedata = data.find(request => request[0] === dates[0])|| null;
+                        if(rangedata) {
+                            range_clone.querySelector(".min").value = rangedata[3];
+                            range_clone.querySelector(".max").value = rangedata[4];
+                        };
+                        document.getElementById("range").appendChild(range_clone);
+
+                        document.getElementById("buttons").classList.remove("d-none");
+                        document.getElementById("buttons").classList.add("d-flex");*/
+            };
+            /*google.script.run
+                .withSuccessHandler(function(data) {
+
+                    google.script.run
+                        .withSuccessHandler(function(dates) {
+                            console.log(dates);
+                            console.log(data);
+
+                            dates.forEach(date => {
+                                const date_template = document.getElementById("date-template");
+                                const date_clone = date_template.content.cloneNode(true);
+
+                                date_clone.querySelector(".date").innerText = date;
+                                const times = date_clone.querySelector(".times");
+
+                                data.forEach(request => {
+                                    if(request[0].trim() !== date.trim()) return;
+
+                                    const time_template = document.getElementById("time-template");
+                                    const time_clone = time_template.content.cloneNode(true);
+
+                                    time_clone.querySelector(".time_block .start").value = request[1];
+                                    time_clone.querySelector(".time_block .end").value = request[2];
+                                    times.appendChild(time_clone);
+                                });
+                                
+                                document.getElementById("dates").appendChild(date_clone);
+                            });
+                            
+                            const range_template = document.getElementById("range-template");
+                            const range_clone = range_template.content.cloneNode(true);
+
+                            const rangedata = data.find(request => request[0] === "範囲")|| null;
+                            if(rangedata) {
+                                range_clone.querySelector(".min").value = rangedata[1];
+                                range_clone.querySelector(".max").value = rangedata[2];
+                            };
+                            document.getElementById("range").appendChild(range_clone);
+                        }).getdates();
+
+                }).get_requestform_data(staff_name)*/
+
+//検索ボタン
+            document.getElementById("search").addEventListener("click", function(){
+                staffdata_load();
+            });
+
+//追加ボタン
+            document.addEventListener("click", function(e){
+                if(e.target.classList.contains("add_time")) {
+                    const template = document.getElementById("time-template");
+                    const clone = template.content.cloneNode(true);
+
+                    const el = e.target.closest(".date_block").querySelector(".times");
+                    el.appendChild(clone);
+                }
+            });
+
+//削除ボタン
+            document.addEventListener("click", function(e){
+                if(e.target.classList.contains("remove_time")) {
+                    const el = e.target.closest(".time_block");
+                    el.remove();
+                }
+            });
+
+//エラーリセット表示
+            document.getElementById("namelist").addEventListener("click", function(){
+                this.style.backgroundColor = "white";
+            });
+
+            document.getElementById("week").addEventListener("click", function(){
+                this.style.backgroundColor = "white";
+            });
+
+//保存ボタン
+            document.getElementById("save").addEventListener("click", function(){
+                save();
+            });
+
+            function save() {
+
+                Dialog.loading("保存中...");
+                const staff_name = document.getElementById("namelist").value;
+                const dates = document.querySelectorAll(".date_block");
+
+                const year = document.getElementById("year").innerText;
+                const year_text = (year.replace("年", ""))+"/";
+                
+                /*const min = document.querySelector(".min").value||"";
+                const max = document.querySelector(".max").value||"";*/
+
+                const data = [];
+                dates.forEach(date => {
+                    const date_text = date.querySelector(".date").innerText;
+                    const day = year_text.trim() + date_text.trim();
+
+                    const times = date.querySelectorAll(".times .d-flex");
+                    if(times.length === 0) {
+                        data.push([day, "", "", "", ""]);
+                    };
+                    times.forEach(time => {
+                        const start = time.querySelector(".start").value;
+                        const end = time.querySelector(".end").value;
+
+                        data.push([day, start, end]);
+                    });
+                });
+
+                google.script.run
+                    .withSuccessHandler(() => {
+                        Dialog.update("保存しました。");
+                })
+                    .save_shiftform_data(staff_name, data);
+            };
+        </script>
+    </body>
+</html>
